@@ -1,7 +1,7 @@
 
 /* 
     *Project:Bitlab AI
-    *Version:0.0.2
+    *Version:0.0.3
     *Description:Main CLI application
 */
 
@@ -9,9 +9,18 @@
 #include <math.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <ctype.h>
+#include <stdint.h>
+#include <inttypes.h>
 
 #define BUFFER_SIZE 64
 
+enum {
+    READ_LINE_TOO_LONG = -2,
+    READ_LINE_ERROR = -1,
+    READ_LINE_EOF = 0,
+    READ_LINE_OK = 1
+};
 
 // prototype for the main function
 double get_unit_factor(int unit);
@@ -28,6 +37,8 @@ int parse_menu_choice(const char *text,
 int minimum, int maximum);
 
 void number_systems_menu(void);
+int parse_number(const char *text, int base, uint32_t *value);
+void print_binary(uint32_t value);
 
 int main(void){
     int choice;
@@ -35,7 +46,7 @@ int main(void){
     printf("================================\n");
     printf("            BITLAB AI.          \n");
     printf("Digital Systems Learning Environment\n");
-    printf("          Version: 0.0.2      \n");
+    printf("          Version: 0.0.3      \n");
     printf("================================\n");
 
     // Display Menu Options
@@ -50,10 +61,21 @@ int main(void){
     printf("Select an option (0-7): ");
     // Receive and validate user input
     char buffer[BUFFER_SIZE];
-    if (!read_line(buffer, BUFFER_SIZE) ||
-        (choice = parse_menu_choice(buffer, 0, 7)) < 0) {
+    int input_status = read_line(buffer, BUFFER_SIZE);
+    if (input_status != READ_LINE_OK) {
+        if (input_status == READ_LINE_EOF) {
+            printf("No menu choice entered.\n");
+        } else if (input_status == READ_LINE_ERROR) {
+            printf("Unable to read menu input.\n");
+        } else {
+            printf("Menu input is too long.\n");
+        }
+        return 1;
+    }
+    choice = parse_menu_choice(buffer, 0, 7);
+    if (choice < 0) {
         printf("Invalid input. Please enter a number between 0 and 7.\n");
-        return 1; // Terminate program with error
+        return 1;
     }
     // Process selected option
     switch (choice) {
@@ -130,6 +152,8 @@ void storage_calculator(void)
     double value, result;
     int from_unit, to_unit;
     const char *unit_names[] = {"", "B", "KB", "MB", "GB", "TB"};
+    char input[BUFFER_SIZE];
+    char *end;
 
     printf("================================\n");
     printf("     STORAGE UNIT CONVERTER\n");
@@ -141,7 +165,28 @@ void storage_calculator(void)
     printf("5. TB\n");
     printf("\n");
     printf("Enter storage value: ");
-    if (scanf("%lf", &value) != 1) {
+    int input_status = read_line(input, BUFFER_SIZE);
+    if (input_status != READ_LINE_OK) {
+        if (input_status == READ_LINE_EOF) {
+            printf("No storage value entered.\n");
+        } else if (input_status == READ_LINE_ERROR) {
+            printf("Unable to read storage value.\n");
+        } else {
+            printf("Storage value is too long.\n");
+        }
+        return;
+    }
+
+    errno = 0;
+    value = strtod(input, &end);
+    if (end == input || errno == ERANGE || !isfinite(value)) {
+        printf("Invalid storage value.\n");
+        return;
+    }
+    while (isspace((unsigned char)*end)) {
+        end++;
+    }
+    if (*end != '\0') {
         printf("Invalid storage value.\n");
         return;
     }
@@ -184,28 +229,6 @@ void storage_calculator(void)
            value, unit_names[from_unit], result, unit_names[to_unit]);
     printf("--------------------------------\n");
 }
-/*
-    Reject unsupported base
-    Reject null pointer
-    Reject empty string
-
-    FOR each character until null terminator
-
-        Convert character into digit value
-
-        IF digit is negative
-            RETURN invalid
-
-        IF digit is greater than or equal to base
-            RETURN invalid
-
-    END FOR
-
-    RETURN valid
-
-END FUNCTION
-*/
-
 int digit_value(char c)
 {
     if (c >= '0' && c <= '9') {
@@ -238,7 +261,7 @@ int is_valid_number(const char *text, int base)
 int string_length(const char *text)
 {
     if (text == NULL) {
-        return 0;
+        return -1;
     }
     int length = 0;
     while (text[length] != '\0') {
@@ -248,14 +271,20 @@ int string_length(const char *text)
 }
 int read_line(char *buffer, int capacity)
 {
-    if (buffer == NULL || capacity <= 0 || fgets(buffer, capacity, stdin) == NULL) {
-        return 0;
+    if (buffer == NULL || capacity < 2) {
+        return READ_LINE_ERROR;
+    }
+    if (fgets(buffer, capacity, stdin) == NULL) {
+        if (ferror(stdin)) {
+            return READ_LINE_ERROR;
+        }
+        return feof(stdin) ? READ_LINE_EOF : READ_LINE_ERROR;
     }
 
     for (int i = 0; i < capacity; i++) {
         if (buffer[i] == '\n') {
             buffer[i] = '\0';
-            return 1;
+            return READ_LINE_OK;
         }
         if (buffer[i] == '\0') {
             break;
@@ -263,14 +292,17 @@ int read_line(char *buffer, int capacity)
     }
 
     int character = getchar();
-    if (character == '\n' || character == EOF) {
-        return 1;
+    if (character == '\n') {
+        return READ_LINE_OK;
+    }
+    if (character == EOF) {
+        return ferror(stdin) ? READ_LINE_ERROR : READ_LINE_OK;
     }
 
     while (character != '\n' && character != EOF) {
         character = getchar();
     }
-    return 0;
+    return ferror(stdin) ? READ_LINE_ERROR : READ_LINE_TOO_LONG;
 }
 int parse_menu_choice(
     const char *text,
@@ -291,17 +323,57 @@ int parse_menu_choice(
     char *end;
     errno = 0;
     long choice = strtol(text, &end, 10);
-    if (errno == ERANGE || *end != '\0' ||
+    if (end == text || errno == ERANGE || *end != '\0' ||
         choice < minimum || choice > maximum) {
         return -1;
     }
     return (int)choice;
+}
+int parse_number(const char *text, int base, uint32_t *value)
+{
+    if (text == NULL || value == NULL ||
+        (base != 2 && base != 8 && base != 10 && base != 16)) {
+        return -1;
+    }
+    if (!is_valid_number(text, base)) {
+        return -1;
+    }
+
+    uint32_t result = 0;
+    for (int i = 0; text[i] != '\0'; i++) {
+        unsigned int digit = (unsigned int)digit_value(text[i]);
+        if (result > (UINT32_MAX - digit) / (unsigned int)base) {
+            return 0;
+        }
+        result = result * (unsigned int)base + digit;
+    }
+
+    *value = result;
+    return 1;
+}
+void print_binary(uint32_t value)
+{
+    int started = 0;
+    for (int bit = 31; bit >= 0; bit--) {
+        uint32_t mask = UINT32_C(1) << bit;
+        if (value & mask) {
+            started = 1;
+            putchar('1');
+        } else if (started) {
+            putchar('0');
+        }
+    }
+    if (!started) {
+        putchar('0');
+    }
 }
 void number_systems_menu(void)
 {
     char buffer[BUFFER_SIZE];
     int choice;
     int base;
+    uint32_t value;
+    const char *system_name;
 
     printf("================================\n");
     printf("       NUMBER SYSTEMS LAB\n");
@@ -312,8 +384,19 @@ void number_systems_menu(void)
     printf("4. Hexadecimal\n\n");
     printf("Select number system: ");
 
-    if (!read_line(buffer, BUFFER_SIZE) ||
-        (choice = parse_menu_choice(buffer, 1, 4)) < 0) {
+    int input_status = read_line(buffer, BUFFER_SIZE);
+    if (input_status != READ_LINE_OK) {
+        if (input_status == READ_LINE_EOF) {
+            printf("No number system selected.\n");
+        } else if (input_status == READ_LINE_ERROR) {
+            printf("Unable to read number system selection.\n");
+        } else {
+            printf("Selection is too long.\n");
+        }
+        return;
+    }
+    choice = parse_menu_choice(buffer, 1, 4);
+    if (choice < 0) {
         printf("Invalid selection. Please choose a number from 1 to 4.\n");
         return;
     }
@@ -321,29 +404,55 @@ void number_systems_menu(void)
     switch (choice) {
         case 1:
             base = 2;
+            system_name = "binary";
             break;
         case 2:
             base = 8;
+            system_name = "octal";
             break;
         case 3:
             base = 10;
+            system_name = "decimal";
             break;
         default:
             base = 16;
+            system_name = "hexadecimal";
             break;
     }
 
     printf("Enter number: ");
-    if (!read_line(buffer, BUFFER_SIZE)) {
-        printf("Invalid number input.\n");
+    input_status = read_line(buffer, BUFFER_SIZE);
+    if (input_status != READ_LINE_OK) {
+        if (input_status == READ_LINE_EOF) {
+            printf("No number entered.\n");
+        } else if (input_status == READ_LINE_ERROR) {
+            printf("Unable to read number input.\n");
+        } else {
+            printf("Number input is too long.\n");
+        }
+        return;
+    }
+
+    int parse_status = parse_number(buffer, base, &value);
+    if (parse_status < 0) {
+        printf("Error: Invalid %s number.\n", system_name);
+        return;
+    }
+    if (parse_status == 0) {
+        printf("Error: Number exceeds 32-bit range.\n");
         return;
     }
 
     printf("\n--------------------------------\n");
-    printf("Number: %s\n", buffer);
-    printf("Base: %d\n", base);
-    printf("Length: %d\n", string_length(buffer));
-    printf("Status: %s\n",
-           is_valid_number(buffer, base) ? "VALID" : "INVALID");
+    printf("Input:       %s\n", buffer);
+    printf("Source base: %d\n", base);
+    printf("\n");
+    printf("Binary:      ");
+    print_binary(value);
+    printf("\n");
+    printf("Octal:       %" PRIo32 "\n", value);
+    printf("Decimal:     %" PRIu32 "\n", value);
+    printf("Hexadecimal: %" PRIX32 "\n", value);
+    printf("\nStatus: SUCCESS\n");
     printf("--------------------------------\n");
 }

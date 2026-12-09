@@ -4,7 +4,7 @@ BitLab AI is a command-line learning application for digital systems.
 
 ## Current version
 
-v0.0.2
+v0.0.3
 
 ## Build and run
 
@@ -18,7 +18,7 @@ cc -std=c99 engine/main.c -lm -o bitlab-app
 ## Features
 
 - **Number Systems Lab**: validate a number in binary, octal, decimal, or hexadecimal.
-- **Storage Unit Converter**: convert between bytes, kilobytes, megabytes, gigabytes, and terabytes.
+- **Storage Unit Converter**: convert between bytes, kilobytes, megabytes, gigabytes, and terabytes. The value must be finite, nonnegative, at most 1,000,000,000, and contain no trailing non-whitespace characters.
 - **Input validation**: menu choices must be decimal digits within the displayed range.
 
 ### Number Systems Lab
@@ -33,10 +33,10 @@ Choose **1. Number Systems** from the main menu, then select a base:
 | 4 | Hexadecimal | 16 |
 
 Enter the number without a sign, prefix, or spaces. Hexadecimal digits may use
-uppercase or lowercase letters (`A`–`F` / `a`–`f`). The result displays the
-entered number, its base, its character length, and whether every character is
-a valid digit for that base. For example, `101101` in binary is valid, while
-`1021` in binary is invalid because `2` is not a binary digit.
+uppercase or lowercase letters (`A`–`F` / `a`–`f`). Valid numbers are converted
+to binary, octal, decimal, and hexadecimal; invalid digits produce an error
+status. For example, `101101` in binary is valid, while `1021` in binary is
+invalid because `2` is not a binary digit.
 
 ## Development status
 

@@ -1,7 +1,7 @@
 
 /* 
     *Project:Bitlab AI
-    *Version:0.0.3
+    *Version:0.0.4
     *Description:Main CLI application
 */
 
@@ -11,9 +11,10 @@
 #include <errno.h>
 #include <ctype.h>
 #include <stdint.h>
-#include <inttypes.h>
+#include <string.h>
 
 #define BUFFER_SIZE 64
+#define CONVERSION_BUFFER_SIZE 33
 
 enum {
     READ_LINE_TOO_LONG = -2,
@@ -38,15 +39,17 @@ int minimum, int maximum);
 
 void number_systems_menu(void);
 int parse_number(const char *text, int base, uint32_t *value);
-void print_binary(uint32_t value);
+int convert_to_base(uint32_t value, unsigned int base, char *output,
+                    size_t capacity);
 
+#ifndef BITLAB_TEST
 int main(void){
     int choice;
     // display Application Header
     printf("================================\n");
     printf("            BITLAB AI.          \n");
     printf("Digital Systems Learning Environment\n");
-    printf("          Version: 0.0.3      \n");
+    printf("          Version: 0.0.4      \n");
     printf("================================\n");
 
     // Display Menu Options
@@ -111,6 +114,7 @@ int main(void){
     }
     return 0;
 }
+#endif
 
 double get_unit_factor(int unit)
 {
@@ -191,13 +195,38 @@ void storage_calculator(void)
         return;
     }
     printf("Source unit: ");
-    if (scanf("%d", &from_unit) != 1) {
-        printf("Invalid source unit.\n");
+    input_status = read_line(input, BUFFER_SIZE);
+    if (input_status != READ_LINE_OK) {
+        if (input_status == READ_LINE_EOF) {
+            printf("No source unit entered.\n");
+        } else if (input_status == READ_LINE_ERROR) {
+            printf("Unable to read source unit.\n");
+        } else {
+            printf("Source unit input is too long.\n");
+        }
         return;
     }
+    from_unit = parse_menu_choice(input, 1, 5);
+    if (from_unit < 0) {
+        printf("Invalid source unit. Choose a unit from 1 to 5.\n");
+        return;
+    }
+
     printf("Target unit: ");
-    if (scanf("%d", &to_unit) != 1) {
-        printf("Invalid target unit.\n");
+    input_status = read_line(input, BUFFER_SIZE);
+    if (input_status != READ_LINE_OK) {
+        if (input_status == READ_LINE_EOF) {
+            printf("No target unit entered.\n");
+        } else if (input_status == READ_LINE_ERROR) {
+            printf("Unable to read target unit.\n");
+        } else {
+            printf("Target unit input is too long.\n");
+        }
+        return;
+    }
+    to_unit = parse_menu_choice(input, 1, 5);
+    if (to_unit < 0) {
+        printf("Invalid target unit. Choose a unit from 1 to 5.\n");
         return;
     }
 
@@ -351,21 +380,45 @@ int parse_number(const char *text, int base, uint32_t *value)
     *value = result;
     return 1;
 }
-void print_binary(uint32_t value)
+int convert_to_base(uint32_t value, unsigned int base, char *output,
+                    size_t capacity)
 {
-    int started = 0;
-    for (int bit = 31; bit >= 0; bit--) {
-        uint32_t mask = UINT32_C(1) << bit;
-        if (value & mask) {
-            started = 1;
-            putchar('1');
-        } else if (started) {
-            putchar('0');
+    if (output == NULL ||
+        (base != 2U && base != 8U && base != 10U && base != 16U)) {
+        return 0;
+    }
+
+    unsigned int remainders[32];
+    size_t length = 0;
+    uint32_t remaining = value;
+
+    if (remaining == 0) {
+        remainders[length++] = 0;
+    } else {
+        while (remaining > 0) {
+            remainders[length++] = remaining % base;
+            remaining /= base;
         }
     }
-    if (!started) {
-        putchar('0');
+
+    for (size_t left = 0, right = length - 1; left < right; left++, right--) {
+        unsigned int temporary = remainders[left];
+        remainders[left] = remainders[right];
+        remainders[right] = temporary;
     }
+
+    if (capacity <= length) {
+        return 0;
+    }
+
+    static const char digits[] = "0123456789ABCDEF";
+    char converted[CONVERSION_BUFFER_SIZE];
+    for (size_t i = 0; i < length; i++) {
+        converted[i] = digits[remainders[i]];
+    }
+    converted[length] = '\0';
+    memcpy(output, converted, length + 1);
+    return 1;
 }
 void number_systems_menu(void)
 {
@@ -374,6 +427,10 @@ void number_systems_menu(void)
     int base;
     uint32_t value;
     const char *system_name;
+    char binary[CONVERSION_BUFFER_SIZE];
+    char octal[CONVERSION_BUFFER_SIZE];
+    char decimal[CONVERSION_BUFFER_SIZE];
+    char hexadecimal[CONVERSION_BUFFER_SIZE];
 
     printf("================================\n");
     printf("       NUMBER SYSTEMS LAB\n");
@@ -443,16 +500,86 @@ void number_systems_menu(void)
         return;
     }
 
+    if (!convert_to_base(value, 2, binary, sizeof(binary)) ||
+        !convert_to_base(value, 8, octal, sizeof(octal)) ||
+        !convert_to_base(value, 10, decimal, sizeof(decimal)) ||
+        !convert_to_base(value, 16, hexadecimal, sizeof(hexadecimal))) {
+        printf("Error: Unable to convert number.\n");
+        return;
+    }
+
     printf("\n--------------------------------\n");
     printf("Input:       %s\n", buffer);
     printf("Source base: %d\n", base);
-    printf("\n");
-    printf("Binary:      ");
-    print_binary(value);
-    printf("\n");
-    printf("Octal:       %" PRIo32 "\n", value);
-    printf("Decimal:     %" PRIu32 "\n", value);
-    printf("Hexadecimal: %" PRIX32 "\n", value);
+    printf("\nBinary:      %s\n", binary);
+    printf("Octal:       %s\n", octal);
+    printf("Decimal:     %s\n", decimal);
+    printf("Hexadecimal: %s\n", hexadecimal);
     printf("\nStatus: SUCCESS\n");
     printf("--------------------------------\n");
 }
+
+#ifdef BITLAB_TEST
+
+#include <assert.h>
+
+static void run_conversion_tests(void)
+{
+    uint32_t value = 0;
+    char output[CONVERSION_BUFFER_SIZE];
+    char unchanged[] = "keep";
+
+    assert(parse_number("101101", 2, &value) == 1 && value == 45);
+    assert(parse_number("2D", 16, &value) == 1 && value == 45);
+    assert(parse_number("102", 2, &value) == -1);
+    assert(parse_number("4294967296", 10, &value) == 0);
+    assert(parse_number("", 10, &value) == -1);
+
+    assert(convert_to_base(45, 2, output, sizeof(output)) == 1);
+    assert(strcmp(output, "101101") == 0);
+    assert(convert_to_base(45, 8, output, sizeof(output)) == 1);
+    assert(strcmp(output, "55") == 0);
+    assert(convert_to_base(45, 10, output, sizeof(output)) == 1);
+    assert(strcmp(output, "45") == 0);
+    assert(convert_to_base(45, 16, output, sizeof(output)) == 1);
+    assert(strcmp(output, "2D") == 0);
+
+    assert(convert_to_base(255, 2, output, 9) == 1);
+    assert(strcmp(output, "11111111") == 0);
+    strcpy(unchanged, "keep");
+    assert(convert_to_base(255, 2, unchanged, 8) == 0);
+    assert(strcmp(unchanged, "keep") == 0);
+    assert(convert_to_base(0, 10, output, 2) == 1);
+    assert(strcmp(output, "0") == 0);
+    assert(convert_to_base(0, 2, output, 2) == 1);
+    assert(strcmp(output, "0") == 0);
+    strcpy(unchanged, "keep");
+    assert(convert_to_base(0, 10, unchanged, 1) == 0);
+    assert(strcmp(unchanged, "keep") == 0);
+
+    assert(convert_to_base(UINT32_MAX, 2, output, sizeof(output)) == 1);
+    assert(strlen(output) == 32);
+    strcpy(unchanged, "keep");
+    assert(convert_to_base(UINT32_MAX, 2, unchanged, 32) == 0);
+    assert(strcmp(unchanged, "keep") == 0);
+    assert(convert_to_base(UINT32_MAX, 8, output, sizeof(output)) == 1);
+    assert(strcmp(output, "37777777777") == 0);
+    assert(convert_to_base(UINT32_MAX, 10, output, sizeof(output)) == 1);
+    assert(strcmp(output, "4294967295") == 0);
+    assert(convert_to_base(UINT32_MAX, 16, output, sizeof(output)) == 1);
+    assert(strcmp(output, "FFFFFFFF") == 0);
+    strcpy(unchanged, "keep");
+    assert(convert_to_base(1, 3, unchanged, sizeof(unchanged)) == 0);
+    assert(strcmp(unchanged, "keep") == 0);
+    assert(convert_to_base(1, 2, NULL, sizeof(output)) == 0);
+
+    puts("All conversion tests passed.");
+}
+
+int main(void)
+{
+    run_conversion_tests();
+    return 0;
+}
+
+#endif

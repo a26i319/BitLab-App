@@ -4,7 +4,7 @@ BitLab AI is a command-line learning application for digital systems.
 
 ## Current version
 
-v0.0.3
+v0.0.4
 
 ## Build and run
 
@@ -15,9 +15,16 @@ cc -std=c99 engine/main.c -lm -o bitlab-app
 ./bitlab-app
 ```
 
+Run the conversion tests:
+
+```sh
+cc -std=c99 -Wall -Wextra -Wpedantic -DBITLAB_TEST engine/main.c -lm -o bitlab-test
+./bitlab-test
+```
+
 ## Features
 
-- **Number Systems Lab**: validate a number in binary, octal, decimal, or hexadecimal.
+- **Number Systems Lab**: convert unsigned 32-bit numbers between binary, octal, decimal, and hexadecimal.
 - **Storage Unit Converter**: convert between bytes, kilobytes, megabytes, gigabytes, and terabytes. The value must be finite, nonnegative, at most 1,000,000,000, and contain no trailing non-whitespace characters.
 - **Input validation**: menu choices must be decimal digits within the displayed range.
 
